@@ -34,7 +34,7 @@ const welcome=()=>`<div class="card empty blank">${lotus()}<h2>سلام ${esc(ME
 function render(){if(!loaded||!ME)return;const v=route(),nv=E[v]?S0(v).nv:'',key=v+'/'+nv;drawNav(v);$('#ttl').textContent=E[v]?E[v].t:v==='dashboard'&&staff()?'کارهای من':TITLES[v];
  /* unsaved text in the settings page must survive a change that arrives from a colleague */
  if(!(v==='setup'&&lastView===key&&setupDirty)){let h;try{h=viewHTML(v)}catch(e){console.error(e);h='<div class="card empty">نمایش این بخش با خطا روبه‌رو شد. صفحه را دوباره باز کنید؛ داده‌های شما دست نخورده است.</div>'}const V0=$('#view'),go=key!==lastView,fl=go?null:flipFrom(V0);if(go)V0._h=null;swap(V0,h);if(go)enter(V0);else flipTo(V0,fl)}
- lastView=key;if(drawerRef)renderDrawer();flash()}
+ lastView=key;paintList(v);if(drawerRef)renderDrawer();flash()}
 function takeNv(){const[c,nv]=hashOf();if(E[c]&&c!=='quotes'){S0(c).nv=NV[c]&&NV[c][nv]?nv:'';S0(c).lim=0}}
 window.addEventListener('hashchange',()=>{leave();takeNv();closeDrawer();navOpen(false);setupDirty=false;render();window.scrollTo(0,0)});
 

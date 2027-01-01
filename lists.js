@@ -51,14 +51,60 @@ const NV={
 const nvN=(c,k)=>can(c,1)?V(c).filter(NV[c][k][1]).length:0;
 const FS={_sstatus:['وضعیت',['در انتظار پرداخت','پرداخت ناقص','پرداخت کامل','سررسید گذشته','لغو شده']],_pstatus:['وضعیت پرداخت',['پرداخت‌نشده','پرداخت ناقص','تسویه کامل','بدون مبلغ','لغو شده']]};
 const FV={_sstatus:schedStatus,_pstatus:orderStatus,_owner:r=>r.owner};
-/* searchable text = what the table shows + every stored text field (never ids, keys or file data) */
-/* the words of a row are worked out once and kept until some record changes */
-function rowText(c,r){const X=ix(),M=X.txt||(X.txt=new Map()),k=c+':'+r.id;let t=M.get(k);if(t===undefined){t=rowWords(c,r,(X.cols||(X.cols={}))[c]||(X.cols[c]=colsOf(c).filter(x=>!x.n)));M.set(k,t)}return t}
-function rowWords(c,r,cols){let t=E[c].name(r);for(const col of cols)t+=' '+strip(String(col.v(r)));for(const f of E[c].fields){const v=r[f.k];if(f.k&&(typeof v==='string'||typeof v==='number')&&!['lookup','cust','owner','date'].includes(f.t))t+=' '+v}if(c==='rfqs'||c==='orders')for(const l of linesOf(r.id))t+=' '+l.reqPN+' '+(l.existPN||'');return norm(t)}
-function listRows(c){const s=S0(c);let rows=[...V(c)];if(s.nv&&NV[c]?.[s.nv])rows=rows.filter(NV[c][s.nv][1]);
+/* ================= search: one rule for the big search, the box above every list and the box above long choices =================
+   Every typed word must be found. In a name, a record number or a part number it may stand anywhere, and the ones that begin with it
+   come first; in all other written text it counts only at the beginning of a word. The person in charge and ready-made choices are
+   left out: «نا» is inside «کارشناس», so almost every record used to be a result */
+const foldT=s=>en(s).replace(/[آأإٱ]/g,'ا').replace(/[يىئ]/g,'ی').replace(/ك/g,'ک').replace(/ؤ/g,'و').replace(/[ةۀ]/g,'ه').replace(/[ء\u064B-\u065F\u0670\u0640\u200e\u200f]/g,'').toLowerCase();
+const wordsT=(s,glue)=>foldT(s).replace(/\u200c/g,glue?'':' ').replace(/[^\p{L}\p{N}]+/gu,' '),codeT=s=>foldT(s).replace(/[^\p{L}\p{N}]+/gu,'');
+function qWords(q){const s=foldT(q).replace(/(\d)[,٬،](?=\d{3})/g,'$1'),n=s.replace(/[\s()+-]/g,'');/* a phone number typed with spaces is one word */
+ return(/^\d{7,}$/.test(n)?[n]:s.split(/[\s\u200c]+/)).map(x=>{const k=codeT(x);return{s:wordsT(x).trim(),k,n:k.length,d:/^\d+$/.test(k),a:/[a-z0-9]/.test(k),t:tel(k)}}).filter(w=>w.n).slice(0,8)}
+/* one searchable piece. g: 0 its own name, 1 what it belongs to, 2 other written text, 3 what the list shows. k: c code, n record number, p phone, m amount, s a sentence */
+function fItem(l,v,g,k='',n=0){v=String(v??'').trim();return!v||v==='—'||v==='بدون نام'?null:{l,v,g,k,n,t:' '+wordsT(v)+(v.includes('\u200c')?' | '+wordsT(v,1):''),c:k==='p'?codeT(v)+'|0'+tel(v):k==='c'||k==='n'?codeT(v):''}}
+/* two letters inside a word of a sentence («نا» in «مناسب») mean nothing; in a name they may */
+const SENT_=['leads','schedules','activities'],NUMK=['rfqs','quotes','orders','inquiries','purchases','supppays','deliveries','payments'];
+const partsOf=r=>[['مشتری',custOf(r)],...linesOf(r.id).flatMap(l=>[['پارت نامبر',l.reqPN,'c'],['پارت نامبر موجود',l.existPN,'c']])];
+const REL={
+ leads:r=>[['نام',pname(r)],['شرکت',r.company]],contacts:r=>(r.accounts||[]).map(a=>['شرکت',nm('accounts',a)]),accounts:r=>[['شخص اصلی',nm('contacts',r.primary)]],
+ suppliers:r=>[['برندها',r.brands]],rfqs:partsOf,orders:partsOf,
+ lines:r=>[['پارت نامبر موجود',r.existPN,'c'],['پرونده',caseNo(r.order),'n'],['مشتری',custOf(lineOrder(r))]],
+ inquiries:r=>{const l=get('lines',r.line);return[['قطعه',l&&l.reqPN,'c'],['درخواست',l&&caseNo(l.order),'n'],['تأمین‌کننده',supName(r.supplier)]]},
+ purchases:r=>[['سفارش',caseNo(r.order),'n'],['قطعه',nm('lines',r.line),'c'],['تأمین‌کننده',supName(r.supplier)]],
+ supppays:r=>[['سفارش',caseNo(r.order),'n'],['خرید',nm('purchases',r.purchase),'n'],['تأمین‌کننده',supName(r.supplier)]],
+ deliveries:r=>[['سفارش',caseNo(r.order),'n'],['مشتری',custOf(orderOf(r))],['قطعه',nm('lines',r.line),'c']],
+ schedules:r=>[['سفارش',caseNo(r.order),'n'],['مشتری',custOf(orderOf(r))]],payments:r=>[['سفارش',caseNo(r.order),'n'],['مشتری',custOf(orderOf(r))]],
+ activities:r=>r.rel&&E[r.rel]?[[E[r.rel].one,nm(r.rel,r.relId),NUMK.includes(r.rel)?'n':r.rel==='lines'?'c':SENT_.includes(r.rel)?'s':'']]:[]};
+const FTXT=['text','textarea','email','url','city','province','phone','money'],FNOT=['number','name','title','subject','reqPN','existPN','brands','company','priceExpr'];
+const inFind=(c,f)=>!!f.k&&!FNOT.includes(f.k)&&!(f.ro&&!f.ltr)&&(FTXT.includes(f.t)||f.t==='country'&&c==='suppliers')&&!(f.t==='money'&&['purchases','inquiries'].includes(c)&&!flag('cost'));
+/* the words of a record are worked out once and kept until some record changes */
+const kept=(box,k,f)=>{const X=ix(),M=X[box]||(X[box]=new Map());let t=M.get(k);if(t===undefined)M.set(k,t=f());return t};
+const findWords=(c,r)=>kept('fw',c+':'+r.id,()=>[fItem('',E[c].name(r),0,c==='lines'?'c':NUMK.includes(c)?'n':SENT_.includes(c)?'s':''),...(REL[c]?REL[c](r):[]).map(([l,v,k])=>fItem(l,v,1,k)),
+ ...E[c].fields.filter(f=>inFind(c,f)&&r[f.k]).map(f=>f.t==='money'?num(r[f.k])?fItem(f.l,money(num(r[f.k])),2,'m',num(r[f.k])):null:fItem(f.l,r[f.k],2,f.t==='phone'?'p':f.ltr?'c':''))].filter(Boolean));
+/* in a list the words on the screen count too, except the person in charge, who has a filter of their own */
+const listWords=(c,r)=>kept('lw',c+':'+r.id,()=>[...findWords(c,r),fItem('',colsOf(c).filter(x=>!x.n&&x!==ownC).map(x=>strip(String(x.v(r)))).join(' | '),3)].filter(Boolean));
+/* -1 not found, 0 a word begins with it, 1 it is inside a word */
+function hitOf(it,w){if(it.k==='m')return w.d&&w.n>=4&&+w.k===it.n?0:-1;if(it.k==='p')return w.d&&w.n>=4&&it.c.includes(w.t)?0:-1;
+ if(it.k==='n'&&w.d&&w.n<4)return it.c.endsWith(w.k)?0:-1;/* «12» is case 0012, not every case of 1405 */
+ if(it.g===2&&w.n<3||it.g===3&&w.d&&w.n<3)return-1;if(it.t.includes(' '+w.s))return 0;if(w.n<2||it.g===3)return-1;
+ if(it.c&&w.a)return(it.g<2||w.n>=(w.d?4:3))&&it.c.includes(w.k)?1:-1;return it.g<2&&(w.n>2||it.k!=='s')&&it.t.includes(w.s)?1:-1}
+/* null = not found; s: smaller is closer; h: which piece each word was found in */
+function rankOf(items,W){let s=0;const h=[];for(const w of W){let b=99,x=null;for(const it of items){const m=hitOf(it,w);if(m>=0&&it.g*2+m<b){b=it.g*2+m;x=it;if(!b)break}}if(!x)return null;s+=b;h.push([w,x])}
+ return{s:s-(items[0]&&!items[0].g&&items[0].t.startsWith(' '+W[0].s)?.5:0),h}}
+const findIn=(c,W)=>V(c).map(r=>[r,rankOf(findWords(c,r),W)]).filter(x=>x[1]).sort((a,b)=>a[1].s-b[1].s||(b[0].createdAt||0)-(a[0].createdAt||0));
+/* where the typed letters stand in a text, as [from,to] */
+function spots(x,key,inside,code){const out=[];for(const how of code?[2]:x.includes('\u200c')?[0,1]:[0]){let t='';const at=[];
+ for(let i=0;i<x.length;i++)for(const c of foldT(x[i]).replace(/[^\p{L}\p{N}]/gu,how===2||how===1&&x[i]==='\u200c'?'':' ')){if(c===' '&&t.endsWith(' '))continue;t+=c;at.push(i)}
+ for(let i=t.indexOf(key);key&&i>=0;i=t.indexOf(key,i+1))if(inside||!i||t[i-1]===' ')out.push([at[i],at[i+key.length-1]+1])}return out}
+/* marks the typed letters on the screen, so it is clear why something was found; the page itself is not changed */
+function paint(name,rows){if(!window.Highlight||!CSS.highlights)return;const R=[];for(const[el,h]of rows){const T=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;
+  while((n=T.nextNode())){const x=n.data,own=wordsT(x).trim();if(!own)continue;for(const[w,it]of h){const v=wordsT(it.v).trim(),mine=v.includes(own)||own.includes(v),code=mine&&!!it.c&&w.a;
+   let p=spots(x,code?it.k==='p'?w.t:w.k:w.s,mine&&(it.g<2&&(w.n>2||it.k!=='s')||!!it.c),code);if(it.k==='n'&&w.d&&w.n<4)p=mine?p.slice(-1):[];for(const[a,b]of p){const r=new Range();r.setStart(n,a);r.setEnd(n,b);R.push(r)}}}}
+ if(R.length)CSS.highlights.set(name,new Highlight(...R));else CSS.highlights.delete(name)}
+function paintList(c){const W=E[c]?qWords(S0(c).q):[];paint('found',W.length?[...document.querySelectorAll('#view tr[data-open]')].map(tr=>{const r=get(c,tr.dataset.open.slice(c.length+1)),x=r&&rankOf(listWords(c,r),W);return x&&[tr,x.h]}).filter(Boolean):[])}
+function listRows(c){const s=S0(c);let rows=[...V(c)],by=null;if(s.nv&&NV[c]?.[s.nv])rows=rows.filter(NV[c][s.nv][1]);
  for(const[k,v]of Object.entries(s.f))if(v)rows=rows.filter(r=>(FV[k]?FV[k](r):r[k])===v);
- const q=norm(s.q).split(' ').filter(Boolean);if(q.length)rows=rows.filter(r=>{const t=rowText(c,r);return q.every(w=>t.includes(w))});
- const col=s.sort==null?null:colsOf(c)[s.sort];if(!col)return rows.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+ const W=qWords(s.q);if(W.length){by=new Map();rows=rows.filter(r=>{const x=rankOf(listWords(c,r),W);if(x)by.set(r.id,x.s);return!!x})}
+ const col=s.sort==null?null:colsOf(c)[s.sort];if(!col)return rows.sort((a,b)=>(by?by.get(a.id)-by.get(b.id):0)||(b.createdAt||0)-(a.createdAt||0));
  const key=col.s||(r=>strip(String(col.v(r))));
  return rows.map(r=>[key(r),r]).sort(([x],[y])=>{const ex=x===''||x==null||x==='—',ey=y===''||y==null||y==='—';if(ex||ey)return ex-ey;return(typeof x==='number'&&typeof y==='number'?x-y:COLL.compare(x,y))*s.dir}).map(x=>x[1])}
 function sumsNote(c,rows){const def={rfqs:[['جمع پیشنهادها',rfqNet]],orders:[['جمع',orderTotal],['مانده',orderDue]],payments:[['تأییدشده',r=>paidOK(r)?(isRefund(r)?-1:1)*num(r.amount):0],['منتظر تأیید',r=>payWait(r)?num(r.amount):0]],purchases:flag('cost')?[['جمع خرید',r=>buyOn(r)?buyAmt(r):0],['مانده پرداخت',buyOwe]]:null,supppays:[['تسویه نشده',r=>spOn(r)&&!spDone(r)?num(r.amount):0]],schedules:[['مانده',r=>schedOff(r)?0:schedDue(r)]]}[c];if(!def||!rows.length)return'';
