@@ -3,7 +3,7 @@
 const PI_FOOT='نشانی: تهران، خیابان نمونه، پلاک ۱  تلفن: 00000000-021   وبسایت: example.com';
 const piCfg=k=>CFG.pi[k]??(k==='footer'?PI_FOOT:'');
 /* validity, settlement and VAT are read from the offer itself; nothing is promised by a fixed text */
-const quoteTerms=q=>[q.validTo?`این پیشنهاد تا ${jd(q.validTo)} اعتبار دارد.`:`این پیشنهاد ${fa(q.valid)} روز از تاریخ ارسال اعتبار دارد.`,quoteTime(q),q.settlement?`نحوه تسویه: ${q.settlement}`:'',num(q.vat)?`${fa(q.vat)}٪ مالیات بر ارزش افزوده به جمع اضافه شده است.`:'مبلغ‌ها بدون مالیات بر ارزش افزوده است.',...String(q.notes||'').split('\n').map(x=>x.trim())].filter(Boolean);
+const quoteTerms=q=>[q.validTo?`این پیشنهاد تا ${jd(q.validTo)} اعتبار دارد.`:`این پیشنهاد ${fa(q.valid)} روز از تاریخ ارسال اعتبار دارد.`,quoteTime(q),q.settlement?`نحوه تسویه: ${q.settlement}`:'',{rate:`${fa(q.vat)}٪ مالیات بر ارزش افزوده به جمع اضافه شده است.`,free:'این پیشنهاد از مالیات بر ارزش افزوده معاف است.'}[taxOf(q)]||'مالیات بر ارزش افزوده هنوز مشخص نشده و در این مبلغ‌ها حساب نشده است.',...String(q.notes||'').split('\n').map(x=>x.trim())].filter(Boolean);
 const quoteNo=q=>q.number+(q.ver>1?`-V${q.ver}`:''),quoteFile=q=>`${en(quoteNo(q))}${q.buyer?' - '+q.buyer.replace(/[\\/:*?"<>|]/g,'').trim():''}`;
 const itemGroups=q=>{const g=[];for(const i of q.items||[]){const x=g.find(a=>a[0].grp===i.grp);x?x.push(i):g.push([i])}return g};
 const itemSpec=i=>[i.prodSource,i.madeIn&&'ساخت '+i.madeIn,i.cond,i.auth].filter(Boolean).join('، ');

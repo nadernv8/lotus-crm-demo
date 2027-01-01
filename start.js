@@ -114,7 +114,7 @@ document.addEventListener('click',e=>{const d=$('#uchip');if(d&&d.open&&!e.targe
  const sync=()=>{const m=md.classList.contains('on'),d=dr.classList.contains('on');app.inert=m||d;dr.inert=m||!d;document.body.classList.toggle('noscroll',m||d);if(d&&!d0)lastD=outD;if(m&&!m0)lastM=outM;if(!m&&m0)setTimeout(()=>{if(!md.classList.contains('on'))back(lastM)},0);else if(!d&&d0)setTimeout(()=>{if(!md.classList.contains('on'))back(lastD)},0);m0=m;d0=d};
  const mo=new MutationObserver(sync);[md,dr].forEach(x=>mo.observe(x,{attributes:true,attributeFilter:['class']}));sync();
  const tc=()=>{const m=$('#themeColor');if(m)m.content=getComputedStyle(document.body).backgroundColor};new MutationObserver(tc).observe(document.documentElement,{attributes:true,attributeFilter:['data-ui','data-theme']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTimeout(tc,0));setTimeout(tc,0);
- let rw=innerWidth<700;addEventListener('resize',()=>{const n=innerWidth<700;if(n!==rw){rw=n;render()}})}
+ let rw=innerWidth<700;addEventListener('resize',()=>{const n=innerWidth<700;if(n!==rw){rw=n;if(!setupDirty)render()}})}
 document.querySelectorAll('[data-ic]').forEach(x=>{if(!x.querySelector('svg'))x.insertAdjacentHTML('afterbegin',ic(x.dataset.ic))});
 
 /* ================= opening ================= */

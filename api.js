@@ -73,7 +73,7 @@ const FLAGS=[['cost','دیدن قیمت خرید و سود'],['supinfo','دید�
 const P=(o,d=0)=>Object.fromEntries(MODS.map(([k])=>[k,o[k]??d])),G=(...k)=>Object.fromEntries(FLAGS.map(([f])=>[f,k.includes(f)]));
 const ROLES={
  ceo:{t:'مدیرعامل',scope:'all',p:P({},3),g:G(...FLAGS.map(f=>f[0]))},
- admin:{t:'مدیر سیستم',scope:'all',p:P({},3),g:G(...FLAGS.map(f=>f[0]))},
+ admin:{t:'مدیر سیستم',scope:'all',p:P({payments:1,schedules:1,purchases:1},3),g:G('cost','supinfo')},
  salesMgr:{t:'مدیر فروش',scope:'all',p:P({users:0,settings:1,reports:1,purchases:1,payments:1,suppliers:2,deliveries:2,schedules:2},3),g:G('cost','supinfo','approve','export')},
  sales:{t:'کارشناس فروش',scope:'own',p:P({leads:2,contacts:2,accounts:2,suppliers:1,rfqs:2,orders:2,lines:2,inquiries:1,purchases:1,deliveries:2,schedules:1,payments:1,activities:2,reports:1}),g:G()},
  purchase:{t:'کارشناس تأمین / خرید',scope:'all',p:P({accounts:1,suppliers:2,rfqs:1,orders:1,lines:2,inquiries:2,purchases:2,deliveries:2,activities:2,reports:1}),g:G('cost','supinfo','qc')},
@@ -84,12 +84,16 @@ const ROLES={
 };
 const roleT=u=>u?(ROLES[u.role]||ROLES.custom).t:'';
 const modOf=c=>c==='quotes'?'rfqs':c==='supppays'?'purchases':c;
-/* the chief executive has every right; from the day that account exists, rights, limits, mass export and permanent removal need this person */
-const admR=r=>r==='admin'||r==='ceo',isCeo=()=>!!ME&&ME.role==='ceo',ceoOn=()=>Object.values(USERS).some(u=>u.role==='ceo'&&u.active!==false),flagOf=(u,f)=>!!u&&(u.role==='ceo'||u.role==='admin'&&(f!=='export'||!ceoOn())||u.role!=='tech'&&!!(u.flags||{})[f]);
-const isAdmin=()=>!!ME&&admR(ME.role),isTech=()=>!!ME&&ME.role==='tech';
-const lvl=m=>!ME?0:isAdmin()?3:isTech()&&m!=='users'&&m!=='settings'?0:Math.max(0,Math.min(3,+((ME.perms||{})[m]||0)));
+/* the chief executive has every right. The system admin looks after the program: money is only visible to him, and limits, terms and permanent removal need the chief executive */
+const admR=r=>r==='admin'||r==='ceo',isCeo=()=>!!ME&&ME.role==='ceo',ceoOn=()=>Object.values(USERS).some(u=>u.role==='ceo'&&u.active!==false),flagOf=(u,f)=>!!u&&(u.role==='ceo'||(u.role==='admin'&&f!=='export'?ROLES.admin.g[f]:u.role!=='tech'&&!!(u.flags||{})[f]));
+const isAdmin=()=>!!ME&&admR(ME.role),isSys=()=>!!ME&&ME.role==='admin',isTech=()=>!!ME&&ME.role==='tech';
+const lvl=m=>!ME?0:isAdmin()?ROLES[ME.role].p[m]:isTech()&&m!=='users'&&m!=='settings'?0:Math.max(0,Math.min(3,+((ME.perms||{})[m]||0)));
 const flag=f=>flagOf(ME,f);
-const can=(c,n=1)=>c==='rates'?(n>=2?flag('cost')||lvl('payments')>=2:flag('cost')||lvl('lines')>=2||lvl('payments')>=1):lvl(modOf(c))>=n&&(c!=='supppays'||flag('cost'));
+/* nobody answers what they wrote themselves; the chief executive is asked only when nobody else can */
+const wroteBy=r=>[r.createdBy,...(Array.isArray(r.recBy)?r.recBy:[])],maker=q=>q.madeBy||q.createdBy;
+const canOk=p=>flag('confirm')&&!wroteBy(p).includes(me),canAllow=q=>flag('approve')&&maker(q)!==me;
+const others=(f,not)=>{const a=Object.values(USERS).filter(u=>u.active!==false&&flagOf(u,f)&&!not.includes(u.id)),b=a.filter(u=>u.role!=='ceo');return(b.length?b:a).map(u=>u.id)};
+const can=(c,n=1)=>c==='rates'?(n>=2?!isSys()&&(flag('cost')||lvl('payments')>=2):flag('cost')||lvl('lines')>=2||lvl('payments')>=1):lvl(modOf(c))>=n&&(c!=='supppays'||flag('cost'));
 const isMgr=()=>!!ME&&(isAdmin()||ME.scope==='all');
 /* fields the server keeps from people without the right to see costs */
 const COSTK={lines:['cost','costs','priceExpr','inq'],inquiries:['price','file','payTerms','shipTerms','priceNote','currency'],quotes:['est','over','ok'],orders:['est'],rfqs:['basis'],purchases:['price','rate','rateId','extra','cShip','cFee','cIns','cCust','cOther','costs','paid','files','notes','currency']};

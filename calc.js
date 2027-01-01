@@ -61,6 +61,8 @@ function estOf(ls){ls=ls.filter(l=>usable(l)&&num(l.price)>0);if(!ls.length||!ls
 /* ================= orders: owed and paid ================= */
 const orderNet=o=>{const m=ix().tot;if(!m.has(o.id))m.set(o.id,sum(linesOf(o.id),lineTotal));return m.get(o.id)};
 const vatOf=o=>o.official||num(o.vat)>0?num(o.vat):0;
+/* a tax nobody has settled is unknown, never zero: there is a rate, or somebody chose «معاف» */
+const taxOf=o=>vatOf(o)>0?'rate':o.vatFree?'free':'',taxTxt=o=>({rate:`با ${fa(vatOf(o))}٪ مالیات`,free:'معاف از مالیات'})[taxOf(o)]||'مالیات مشخص نشده و حساب نشده',sumT=o=>vatOf(o)>0?`جمع با ${fa(vatOf(o))}٪ مالیات`:o.vatFree?'جمع (معاف از مالیات)':'جمع بدون مالیات (مالیات مشخص نشده)';
 const orderTotal=o=>rnd(orderNet(o)*(1+vatOf(o)/100),oCur(o));
 /* money counts only after finance has confirmed it */
 const paidOK=p=>p.status===PAID&&!!p.ok,payWait=p=>p.status===PAID&&!p.ok;
@@ -123,6 +125,8 @@ const PROFN={'واقعی':'سود واقعی','موقت':'سود موقت (هز�
 const inRial=c=>{if(IRR[c])return IRR[c];const r=all('rates').filter(r=>r.cur===c&&IRR[r.to]).sort(byDate)[0];return r?num(r.rate)*IRR[r.to]:0};
 function owedBy(key,cur){let s=0;for(const o of pick('orders',key)){const v=orderDue(o),c=oCur(o);if(v<=EPS)continue;if(c===cur){s+=v;continue}const a=inRial(c),b=inRial(cur);if(!a||!b)return null;s+=v*a/b}return s}
 function creditOf(key){const r=key&&get(...key.split(':')),c=r&&r.credit;if(!c||!can('payments',1))return null;const owe=owedBy(key,c.cur);return{v:num(c.v),cur:c.cur,owe,left:owe==null?null:num(c.v)-owe,over:owe!=null&&owe>num(c.v)+1}}
+/* no limit on record is no credit, never an endless one: what such a customer still owes needs a reason before anything is bought */
+function creditGap(key,cur,more=0){if(!key||!can('payments',1)||!get(...key.split(':')))return null;const c=creditOf(key),k=c?c.cur:cur,a=inRial(cur),b=inRial(k),owe=owedBy(key,k),sum_=owe==null||more&&(!a||!b)?null:owe+(more?more*a/b:0);return sum_==null||sum_>(c?c.v:0)+(IRR[k]?1:.01)?{none:!c,owe:sum_,v:c?c.v:0,cur:k}:null}
 /* who asks the customer for this money: the chosen person, otherwise the expert of the case */
 const collWho=s=>{const u=USERS[s.owner];return u&&u.active!==false?s.owner:orderOf(s)?.owner||''};
 
